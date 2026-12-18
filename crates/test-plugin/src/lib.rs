@@ -22,9 +22,12 @@ use tone::ToneBank;
 /// The plugin's CLAP id.
 pub const PLUGIN_ID: &str = "dev.loomwave.test-tone";
 
-/// The plugin type. Load it in-process with
-/// `PluginEntry::load_from_clack::<SinglePluginEntry<TestTone>>`.
+/// The plugin type.
 pub struct TestTone;
+
+/// The plugin's entry type. Hosts built with clack-host's `clack-plugin`
+/// feature can load it in-process with `PluginEntry::load_from_clack::<TestToneEntry>`.
+pub type TestToneEntry = SinglePluginEntry<TestTone>;
 
 impl Plugin for TestTone {
     type AudioProcessor<'a> = TestToneProcessor;
