@@ -1,6 +1,7 @@
 //! One track: an instrument, a column of clips and what is playing now.
 
 mod block;
+mod source;
 
 use crate::clip::{Clip, ClipCursor, EventKind, NoteEvent};
 use crate::command::{Pending, TrackStatus};
@@ -8,9 +9,10 @@ use crate::event::NoteAction;
 use crate::instrument::Instrument;
 use crate::project::TrackDef;
 use block::BlockBuffer;
+pub use source::Source;
 
 pub struct Track {
-    instrument: Instrument,
+    instrument: Source,
     slots: Vec<Option<Clip>>,
     active: Option<(usize, ClipCursor)>,
     pending: Pending,
@@ -20,7 +22,7 @@ pub struct Track {
 impl Track {
     pub fn new(def: &TrackDef, sample_rate: f64) -> Self {
         Self {
-            instrument: Instrument::new(def.instrument, sample_rate),
+            instrument: Source::BuiltIn(Box::new(Instrument::new(def.instrument, sample_rate))),
             slots: def
                 .slots
                 .iter()
@@ -85,6 +87,14 @@ impl Track {
             block.push(instrument, offset, to_action(event));
             observe(event);
         });
+    }
+
+    /// Puts `source` in place of the current instrument, which is stopped
+    /// and returned. Notes still queued for this block go to `source`.
+    pub fn replace(&mut self, mut source: Source) -> Source {
+        std::mem::swap(&mut self.instrument, &mut source);
+        source.stop();
+        source
     }
 
     /// Renders the rest of this block, `frames` long.

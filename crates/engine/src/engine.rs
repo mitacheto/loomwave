@@ -6,8 +6,9 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use triple_buffer::{Input, Output, triple_buffer};
 
 use crate::command::{Command, MAX_TRACKS, Pending, Status, TrackStatus};
+use crate::external::{RETIRED_CAPACITY, SWAP_CAPACITY};
 use crate::project::{Project, ProjectError, tempo_in_range};
-use crate::track::Track;
+use crate::track::{Source, Track};
 use crate::transport::{BEATS_PER_BAR, Transport};
 
 #[cfg(test)]
@@ -86,6 +87,9 @@ impl std::error::Error for SendError {}
 pub struct EngineHandle {
     commands: Producer<Command>,
     statuses: Output<Status>,
+    swaps: Producer<Swap>,
+    retired: Consumer<Source>,
+    sample_rate: f64,
     /// For each track, which slots hold a clip.
     filled: Vec<Vec<bool>>,
     rows: usize,
@@ -159,6 +163,8 @@ pub struct Engine {
     gain_coef: f32,
     commands: Consumer<Command>,
     statuses: Input<Status>,
+    swaps: Consumer<Swap>,
+    retired: Producer<Source>,
     frame: u64,
     #[cfg(test)]
     pub(crate) note_log: Vec<LoggedEvent>,
@@ -178,6 +184,8 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
         tracks: [TrackStatus::default(); MAX_TRACKS],
     };
     let (status_tx, status_rx) = triple_buffer(&initial);
+    let (swap_tx, swap_rx) = RingBuffer::new(SWAP_CAPACITY);
+    let (retired_tx, retired_rx) = RingBuffer::new(RETIRED_CAPACITY);
     let engine = Engine {
         transport: Transport::new(sample_rate, project.tempo),
         tracks: project
@@ -191,6 +199,8 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
         gain_coef: (1.0 - (-1.0 / (GAIN_SMOOTHING_SECONDS * sample_rate)).exp()) as f32,
         commands: command_rx,
         statuses: status_tx,
+        swaps: swap_rx,
+        retired: retired_tx,
         frame: 0,
         #[cfg(test)]
         note_log: Vec::with_capacity(4096),
@@ -198,6 +208,9 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
     let handle = EngineHandle {
         commands: command_tx,
         statuses: status_rx,
+        swaps: swap_tx,
+        retired: retired_rx,
+        sample_rate,
         filled: project
             .tracks
             .iter()
@@ -320,6 +333,12 @@ impl Engine {
 mod tests;
 
 mod render;
+mod swap;
+
+use swap::Swap;
 
 #[cfg(test)]
 mod block_tests;
+
+#[cfg(test)]
+mod swap_tests;

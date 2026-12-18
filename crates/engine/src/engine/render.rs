@@ -12,6 +12,7 @@ impl Engine {
             return;
         }
         self.drain_commands();
+        self.apply_swaps();
         let whole = out.len() - out.len() % channels;
         let (body, tail) = out.split_at_mut(whole);
         tail.fill(0.0);

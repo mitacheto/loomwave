@@ -1,8 +1,8 @@
 //! A track's preallocated stereo buffers and the events queued for them.
 
+use super::source::Source;
 use crate::command::MAX_BLOCK;
 use crate::event::{NoteAction, TimedEvent};
-use crate::instrument::Instrument;
 
 /// Events a track holds before it renders early to make room.
 const EVENT_CAPACITY: usize = 256;
@@ -29,7 +29,7 @@ impl BlockBuffer {
     /// Queues `action` at frame `offset` of the block. A full queue is
     /// rendered up to `offset` first, splitting the block there, so the
     /// queue never grows.
-    pub fn push(&mut self, instrument: &mut Instrument, offset: usize, action: NoteAction) {
+    pub fn push(&mut self, instrument: &mut Source, offset: usize, action: NoteAction) {
         let offset = offset.clamp(self.rendered, MAX_BLOCK);
         if self.events.len() == self.events.capacity() {
             self.flush(instrument, offset);
@@ -41,7 +41,7 @@ impl BlockBuffer {
     }
 
     /// Renders from where the block stands up to frame `to`.
-    pub fn flush(&mut self, instrument: &mut Instrument, to: usize) {
+    pub fn flush(&mut self, instrument: &mut Source, to: usize) {
         let to = to.clamp(self.rendered, MAX_BLOCK);
         let from = self.rendered;
         instrument.process(
@@ -66,7 +66,7 @@ impl BlockBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::instrument::InstrumentKind;
+    use crate::instrument::{Instrument, InstrumentKind};
 
     /// More events than the queue holds: the block splits early, but the
     /// sound is the same as rendering every event in one pass.
@@ -92,7 +92,7 @@ mod tests {
         let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
         direct.process(&actions, &mut l, &mut r);
 
-        let mut queued = Instrument::new(InstrumentKind::Keys, 48_000.0);
+        let mut queued = Source::BuiltIn(Box::new(Instrument::new(InstrumentKind::Keys, 48_000.0)));
         let mut block = BlockBuffer::new();
         for event in &actions {
             block.push(&mut queued, event.offset, event.action);
