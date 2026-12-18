@@ -1,0 +1,16 @@
+[package]
+name = "loomwave-test-plugin"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Loomwave Test Tone: a small original sine instrument used to test CLAP hosting"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+clack-plugin = "0.2.0"
+clack-extensions = { version = "0.2.0", features = ["clack-plugin", "audio-ports", "note-ports"] }
