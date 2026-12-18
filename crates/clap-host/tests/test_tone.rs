@@ -170,3 +170,24 @@ fn the_plugin_sounds_inside_the_engine() {
     };
     plugin.retire(back).unwrap();
 }
+
+#[test]
+fn pitches_above_127_are_ignored() {
+    let (plugin, mut inst) = load();
+    let (left, _) = render(&mut inst, &[on(0, 200)], 256);
+    assert!(left.iter().all(|s| *s == 0.0));
+    plugin.retire(inst).unwrap();
+}
+
+#[test]
+fn a_flood_of_events_in_empty_blocks_is_capped_not_grown() {
+    let (plugin, mut inst) = load();
+    let flood: Vec<TimedEvent> = (0..600).map(|i| on(0, (i % 100) as u8)).collect();
+    for _ in 0..4 {
+        render(&mut inst, &flood, 0);
+    }
+    assert!(inst.queued_events() <= loomwave_clap_host::EVENT_CAPACITY);
+    let (left, _) = render(&mut inst, &[], 64);
+    assert!(left.iter().all(|s| s.is_finite()));
+    plugin.retire(inst).unwrap();
+}

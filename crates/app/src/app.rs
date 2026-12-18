@@ -94,6 +94,7 @@ impl App {
 
     fn start_audio(&mut self) {
         // Any old engine is gone with its stream, so its plugins can go too.
+        debug_assert!(self.audio.is_none(), "plugins must outlive the engine");
         self.rack.clear();
         self.selected = self
             .project

@@ -7,6 +7,8 @@ use crate::ClapHostError;
 
 /// Most channels Loomwave gives one port.
 pub const MAX_PORT_CHANNELS: u32 = 8;
+/// Most ports Loomwave accepts in each direction.
+pub const MAX_PORTS: u32 = 16;
 
 /// How many channels each port has, and which output is the main one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,10 +39,14 @@ impl PortLayout {
             main_output: 0,
         };
         for is_input in [true, false] {
-            for index in 0..ports.count(plugin, is_input) {
-                let Some(info) = ports.get(plugin, index, is_input, &mut buffer) else {
-                    continue;
-                };
+            let count = ports.count(plugin, is_input);
+            if count > MAX_PORTS {
+                return Err(ClapHostError::TooManyPorts(count));
+            }
+            for index in 0..count {
+                let info = ports
+                    .get(plugin, index, is_input, &mut buffer)
+                    .ok_or(ClapHostError::UnreadablePort(index))?;
                 if info.channel_count > MAX_PORT_CHANNELS {
                     return Err(ClapHostError::TooManyChannels(info.channel_count));
                 }

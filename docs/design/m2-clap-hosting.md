@@ -124,5 +124,10 @@ adapter that implements `ExternalInstrument`.
 - Out-of-process scanning. A plugin that crashes inside its own entry `init`
   or factory still crashes the scan, because the scan runs in-process. A
   separate scanner process is the fix and is planned for later.
+- A clean plugin shutdown at quit and on audio restart. The engine is
+  dropped with the stream, so a plugin still playing then has
+  `stop_processing` called on the main thread, not the audio thread. The fix
+  is to swap tracks back to built-ins and retire the plugins before the
+  stream closes.
 - A macOS `.clap` bundle build for the test plugin. Tests don't need it, since
   they load it in-process.

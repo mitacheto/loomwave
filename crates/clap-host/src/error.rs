@@ -30,6 +30,10 @@ pub enum ClapHostError {
     NoAudioOutput,
     /// A port asks for more channels than Loomwave supports.
     TooManyChannels(u32),
+    /// The plugin declares more ports than Loomwave supports.
+    TooManyPorts(u32),
+    /// The plugin declared a port it then would not describe.
+    UnreadablePort(u32),
     /// The instrument came from another plugin instance.
     WrongInstance,
 }
@@ -47,6 +51,8 @@ impl fmt::Display for ClapHostError {
             Self::Activate(e) => write!(f, "the plugin could not be activated: {e}"),
             Self::NoAudioOutput => write!(f, "the plugin has no audio output"),
             Self::TooManyChannels(n) => write!(f, "a plugin port has {n} channels; too many"),
+            Self::TooManyPorts(n) => write!(f, "the plugin has {n} audio ports; too many"),
+            Self::UnreadablePort(i) => write!(f, "the plugin would not describe audio port {i}"),
             Self::WrongInstance => write!(f, "the instrument belongs to another plugin"),
         }
     }

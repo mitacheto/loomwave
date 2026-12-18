@@ -16,8 +16,12 @@ use loomwave_engine::{ExternalInstrument, MAX_BLOCK, NoteAction, TimedEvent};
 use crate::host::LoomwaveHost;
 use crate::ports::PortLayout;
 
-/// Room for one block's events plus the note-offs that `AllOff` adds.
-const EVENT_CAPACITY: usize = 1024;
+/// Most CLAP events queued for one plugin call: one block's events plus
+/// the note-offs that `AllOff` adds. Past this, note-ons are dropped first,
+/// so the buffer never grows on the audio thread.
+pub const EVENT_CAPACITY: usize = 1024;
+/// Room kept for note-offs once note-ons stop being queued.
+const NOTE_OFF_RESERVE: usize = 128;
 const KEYS: usize = 128;
 /// Every note goes to the plugin's first note port, channel 0.
 const NOTE_PORT: u16 = 0;
@@ -94,7 +98,11 @@ impl ClapInstrument {
             let time = event.offset.min(last) as u32;
             match event.action {
                 NoteAction::On { pitch, velocity } => {
-                    self.held[usize::from(pitch) % KEYS] = true;
+                    let key = usize::from(pitch);
+                    if key >= KEYS || self.queued_events() >= EVENT_CAPACITY - NOTE_OFF_RESERVE {
+                        continue;
+                    }
+                    self.held[key] = true;
                     self.events
                         .push(&NoteOnEvent::new(time, note(pitch), f64::from(velocity)));
                 }
@@ -111,8 +119,17 @@ impl ClapInstrument {
     }
 
     fn note_off(&mut self, time: u32, pitch: u8) {
-        self.held[usize::from(pitch) % KEYS] = false;
+        let key = usize::from(pitch);
+        if key >= KEYS || self.queued_events() >= EVENT_CAPACITY {
+            return;
+        }
+        self.held[key] = false;
         self.events.push(&NoteOffEvent::new(time, note(pitch), 0.0));
+    }
+
+    /// CLAP events waiting for the next plugin call.
+    pub fn queued_events(&self) -> usize {
+        self.events.len() as usize
     }
 
     /// Runs the plugin over `frames` frames. Returns false if it failed.
