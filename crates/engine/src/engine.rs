@@ -6,8 +6,9 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use triple_buffer::{Input, Output, triple_buffer};
 
 use crate::command::{Command, MAX_TRACKS, Pending, Status, TrackStatus};
+use crate::external::{RETIRED_CAPACITY, SWAP_CAPACITY};
 use crate::project::{Project, ProjectError, tempo_in_range};
-use crate::track::Track;
+use crate::track::{Source, Track};
 use crate::transport::{BEATS_PER_BAR, Transport};
 
 #[cfg(test)]
@@ -86,6 +87,9 @@ impl std::error::Error for SendError {}
 pub struct EngineHandle {
     commands: Producer<Command>,
     statuses: Output<Status>,
+    swaps: Producer<Swap>,
+    retired: Consumer<Source>,
+    sample_rate: f64,
     /// For each track, which slots hold a clip.
     filled: Vec<Vec<bool>>,
     rows: usize,
@@ -159,6 +163,8 @@ pub struct Engine {
     gain_coef: f32,
     commands: Consumer<Command>,
     statuses: Input<Status>,
+    swaps: Consumer<Swap>,
+    retired: Producer<Source>,
     frame: u64,
     #[cfg(test)]
     pub(crate) note_log: Vec<LoggedEvent>,
@@ -178,6 +184,8 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
         tracks: [TrackStatus::default(); MAX_TRACKS],
     };
     let (status_tx, status_rx) = triple_buffer(&initial);
+    let (swap_tx, swap_rx) = RingBuffer::new(SWAP_CAPACITY);
+    let (retired_tx, retired_rx) = RingBuffer::new(RETIRED_CAPACITY);
     let engine = Engine {
         transport: Transport::new(sample_rate, project.tempo),
         tracks: project
@@ -191,6 +199,8 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
         gain_coef: (1.0 - (-1.0 / (GAIN_SMOOTHING_SECONDS * sample_rate)).exp()) as f32,
         commands: command_rx,
         statuses: status_tx,
+        swaps: swap_rx,
+        retired: retired_tx,
         frame: 0,
         #[cfg(test)]
         note_log: Vec::with_capacity(4096),
@@ -198,6 +208,9 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
     let handle = EngineHandle {
         commands: command_tx,
         statuses: status_rx,
+        swaps: swap_tx,
+        retired: retired_rx,
+        sample_rate,
         filled: project
             .tracks
             .iter()
@@ -209,46 +222,18 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
 }
 
 impl Engine {
-    /// Fills `out` with interleaved audio: the same mono mix on every channel.
-    pub fn process(&mut self, out: &mut [f32], channels: usize) {
-        if channels == 0 {
-            return;
-        }
-        self.drain_commands();
-        let mut frames = out.chunks_exact_mut(channels);
-        for frame in &mut frames {
-            let sample = self.next_sample();
-            frame.fill(sample);
-        }
-        frames.into_remainder().fill(0.0);
-        self.publish_status();
-    }
-
-    fn next_sample(&mut self) -> f32 {
-        if self.transport.is_playing() {
-            self.tick_tracks();
-        }
-        let mix: f32 = self.tracks.iter_mut().map(Track::render).sum();
-        self.gain += (self.gain_target - self.gain) * self.gain_coef;
-        if (self.gain_target - self.gain).abs() < GAIN_SNAP {
-            self.gain = self.gain_target;
-        }
-        self.transport.advance();
-        self.frame += 1;
-        sanitize((mix * self.gain).tanh())
-    }
-
-    fn tick_tracks(&mut self) {
+    /// Schedules the events due at the current frame, `offset` frames into the block.
+    fn tick_tracks(&mut self, offset: usize) {
         let beat = self.transport.beat();
         let tol = self.transport.tolerance();
         if beat >= self.next_bar - tol {
             for track in &mut self.tracks {
-                track.apply_pending(self.next_bar);
+                track.apply_pending(self.next_bar, offset);
             }
             self.next_bar += BEATS_PER_BAR;
         }
         for (index, track) in self.tracks.iter_mut().enumerate() {
-            track.tick(beat, tol, |event| {
+            track.tick(beat, tol, offset, |event| {
                 #[cfg(test)]
                 self.note_log.push(LoggedEvent {
                     frame: self.frame,
@@ -346,3 +331,14 @@ impl Engine {
 
 #[cfg(test)]
 mod tests;
+
+mod render;
+mod swap;
+
+use swap::Swap;
+
+#[cfg(test)]
+mod block_tests;
+
+#[cfg(test)]
+mod swap_tests;

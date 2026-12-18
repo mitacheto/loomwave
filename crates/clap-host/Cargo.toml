@@ -1,0 +1,18 @@
+[package]
+name = "loomwave-clap-host"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description.workspace = true
+publish = false
+
+[dependencies]
+clack-host = "0.2.0"
+clack-extensions = { version = "0.2.0", features = ["clack-host", "audio-ports", "note-ports", "log"] }
+loomwave-engine = { version = "0.1.0", path = "../engine" }
+
+[dev-dependencies]
+clack-host = { version = "0.2.0", features = ["clack-plugin"] }
+loomwave-test-plugin = { version = "0.1.0", path = "../test-plugin" }

@@ -11,4 +11,9 @@ publish = false
 [dependencies]
 cpal = "0.18.2"
 eframe = "0.38.1"
+loomwave-clap-host = { version = "0.1.0", path = "../clap-host" }
 loomwave-engine = { version = "0.1.0", path = "../engine" }
+
+[dev-dependencies]
+clack-host = { version = "0.2.0", features = ["clack-plugin"] }
+loomwave-test-plugin = { version = "0.1.0", path = "../test-plugin" }

@@ -13,11 +13,13 @@ Plans change. To work on an item, open an issue first (see CONTRIBUTING.md).
 
 ## M2: CLAP plugin hosting
 
-- [ ] Block-based stereo engine
-- [ ] Plugin scanning
-- [ ] Instrument plugins first
+Design: [docs/design/m2-clap-hosting.md](docs/design/m2-clap-hosting.md)
+
+- [x] Block-based stereo engine
+- [x] Plugin scanning
+- [x] Instrument plugins first
 - [ ] Floating plugin editor windows
-- [ ] A small original test plugin
+- [x] A small original test plugin
 
 ## M3: Mixer
 
