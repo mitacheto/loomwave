@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::*;
 
@@ -11,50 +11,72 @@ fn temp_dir(name: &str) -> PathBuf {
     dir
 }
 
+/// The separator `CLAP_PATH` uses on this system, like `PATH`.
+const LIST_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
+
 #[test]
 fn search_paths_put_user_then_system_then_clap_path() {
-    let paths = search_paths(
-        Some(Path::new("/Users/me")),
-        Some("/a/clap:/b/clap".as_ref()),
+    let home = std::env::temp_dir().join("home");
+    let (a, b) = (
+        std::env::temp_dir().join("a-clap"),
+        std::env::temp_dir().join("b-clap"),
     );
-    let expected: Vec<PathBuf> = if cfg!(target_os = "macos") {
-        vec![
-            "/Users/me/Library/Audio/Plug-Ins/CLAP".into(),
-            "/Library/Audio/Plug-Ins/CLAP".into(),
-            "/a/clap".into(),
-            "/b/clap".into(),
-        ]
+    let list = std::env::join_paths([&a, &b]).unwrap();
+    let paths = search_paths(Some(&home), Some(&list));
+    assert!(paths.ends_with(&[a.clone(), b.clone()]), "{paths:?}");
+    let standard = &paths[..paths.len() - 2];
+    if cfg!(target_os = "macos") {
+        assert_eq!(
+            standard,
+            [
+                home.join("Library/Audio/Plug-Ins/CLAP"),
+                PathBuf::from("/Library/Audio/Plug-Ins/CLAP"),
+            ]
+        );
     } else if cfg!(windows) {
-        paths.clone() // Windows paths depend on the environment; only check no panic.
+        // These come from LOCALAPPDATA and COMMONPROGRAMFILES.
+        assert!(standard.iter().all(|p| p.ends_with("CLAP")), "{standard:?}");
     } else {
-        vec![
-            "/Users/me/.clap".into(),
-            "/usr/lib/clap".into(),
-            "/a/clap".into(),
-            "/b/clap".into(),
-        ]
-    };
-    assert_eq!(paths, expected);
+        assert_eq!(
+            standard,
+            [home.join(".clap"), PathBuf::from("/usr/lib/clap")]
+        );
+    }
 }
 
 #[test]
-fn search_paths_skip_empty_clap_path_entries_and_a_missing_home() {
-    let paths = search_paths(None, Some("::/only".as_ref()));
-    assert!(paths.contains(&PathBuf::from("/only")));
+fn search_paths_skip_empty_and_relative_clap_path_entries() {
+    let only = std::env::temp_dir().join("only-clap");
+    let list = format!(
+        "{sep}{sep}relative{sep}{}",
+        only.display(),
+        sep = LIST_SEPARATOR
+    );
+    let paths = search_paths(None, Some(list.as_ref()));
+    assert_eq!(paths.last(), Some(&only));
     assert!(paths.iter().all(|p| !p.as_os_str().is_empty()));
-    assert!(paths.iter().all(|p| p.is_absolute()));
+    assert!(paths.iter().all(|p| p.is_absolute()), "{paths:?}");
 }
 
 #[test]
 fn bundles_are_found_recursively_but_not_inside_other_bundles() {
     let root = temp_dir("find");
-    fs::create_dir_all(root.join("vendor/Synth.clap/Contents/Inner.clap")).unwrap();
+    fs::create_dir_all(
+        root.join("vendor")
+            .join("Synth.clap")
+            .join("Contents")
+            .join("Inner.clap"),
+    )
+    .unwrap();
     fs::write(root.join("Flat.clap"), b"").unwrap();
-    fs::write(root.join("vendor/readme.txt"), b"").unwrap();
+    fs::write(root.join("vendor").join("readme.txt"), b"").unwrap();
     let found = find_bundles(&[root.clone(), root.join("does-not-exist")]);
     assert_eq!(
         found,
-        vec![root.join("Flat.clap"), root.join("vendor/Synth.clap")]
+        vec![
+            root.join("Flat.clap"),
+            root.join("vendor").join("Synth.clap")
+        ]
     );
     let _ = fs::remove_dir_all(&root);
 }
