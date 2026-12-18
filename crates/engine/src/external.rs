@@ -19,8 +19,10 @@ pub const RETIRED_CAPACITY: usize = 16;
 /// methods run on the audio thread, so they must not allocate, lock or block.
 pub trait ExternalInstrument: Send {
     /// Renders `left.len()` frames (at most [`MAX_BLOCK`](crate::MAX_BLOCK)).
-    /// `events` are sorted by offset, and every offset is below `left.len()`
-    /// unless the block is empty.
+    /// `events` are sorted by offset, and every offset is below `left.len()`.
+    ///
+    /// Rarely the block is empty but `events` is not: then they belong at
+    /// the start of the next block.
     fn process(&mut self, events: &[TimedEvent], left: &mut [f32], right: &mut [f32]);
 
     /// Called on the audio thread once, just before the instrument is
