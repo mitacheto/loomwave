@@ -323,7 +323,7 @@ fn process_handles_odd_buffers() {
 }
 
 #[test]
-fn every_channel_gets_the_same_sample() {
+fn built_in_instruments_play_the_same_on_left_and_right() {
     let (mut engine, mut handle) = start();
     handle.send(Command::Launch { track: 1, slot: 0 }).unwrap();
     let mut buf = vec![0.0f32; 2 * 2000];

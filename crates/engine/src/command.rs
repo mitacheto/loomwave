@@ -52,3 +52,6 @@ pub struct Status {
     pub tempo: f64,
     pub tracks: [TrackStatus; MAX_TRACKS],
 }
+
+/// Most frames the engine renders in one pass; bigger buffers are split.
+pub const MAX_BLOCK: usize = 1024;

@@ -209,46 +209,18 @@ pub fn create(project: &Project, sample_rate: f64) -> Result<(Engine, EngineHand
 }
 
 impl Engine {
-    /// Fills `out` with interleaved audio: the same mono mix on every channel.
-    pub fn process(&mut self, out: &mut [f32], channels: usize) {
-        if channels == 0 {
-            return;
-        }
-        self.drain_commands();
-        let mut frames = out.chunks_exact_mut(channels);
-        for frame in &mut frames {
-            let sample = self.next_sample();
-            frame.fill(sample);
-        }
-        frames.into_remainder().fill(0.0);
-        self.publish_status();
-    }
-
-    fn next_sample(&mut self) -> f32 {
-        if self.transport.is_playing() {
-            self.tick_tracks();
-        }
-        let mix: f32 = self.tracks.iter_mut().map(Track::render).sum();
-        self.gain += (self.gain_target - self.gain) * self.gain_coef;
-        if (self.gain_target - self.gain).abs() < GAIN_SNAP {
-            self.gain = self.gain_target;
-        }
-        self.transport.advance();
-        self.frame += 1;
-        sanitize((mix * self.gain).tanh())
-    }
-
-    fn tick_tracks(&mut self) {
+    /// Schedules the events due at the current frame, `offset` frames into the block.
+    fn tick_tracks(&mut self, offset: usize) {
         let beat = self.transport.beat();
         let tol = self.transport.tolerance();
         if beat >= self.next_bar - tol {
             for track in &mut self.tracks {
-                track.apply_pending(self.next_bar);
+                track.apply_pending(self.next_bar, offset);
             }
             self.next_bar += BEATS_PER_BAR;
         }
         for (index, track) in self.tracks.iter_mut().enumerate() {
-            track.tick(beat, tol, |event| {
+            track.tick(beat, tol, offset, |event| {
                 #[cfg(test)]
                 self.note_log.push(LoggedEvent {
                     frame: self.frame,
@@ -346,3 +318,8 @@ impl Engine {
 
 #[cfg(test)]
 mod tests;
+
+mod render;
+
+#[cfg(test)]
+mod block_tests;
