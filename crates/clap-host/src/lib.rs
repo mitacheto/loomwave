@@ -19,6 +19,8 @@ mod ports;
 mod scan;
 
 pub use adapter::ClapInstrument;
+/// A loaded CLAP library entry, from clack-host.
+pub use clack_host::prelude::PluginEntry;
 pub use error::{ClapHostError, RetireError, ScanFailure};
 pub use plugin::LoadedPlugin;
 pub use scan::{

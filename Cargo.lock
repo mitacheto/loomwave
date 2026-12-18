@@ -1873,9 +1873,12 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "loomwave-app"
 version = "0.1.0"
 dependencies = [
+ "clack-host",
  "cpal",
  "eframe",
+ "loomwave-clap-host",
  "loomwave-engine",
+ "loomwave-test-plugin",
 ]
 
 [[package]]

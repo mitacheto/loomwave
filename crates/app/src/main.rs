@@ -2,6 +2,8 @@
 
 mod app;
 mod audio;
+mod picker;
+mod rack;
 mod smoke;
 mod view_state;
 

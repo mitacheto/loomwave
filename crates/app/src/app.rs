@@ -9,6 +9,8 @@ use loomwave_engine::{
 };
 
 use crate::audio::{self, AudioOutput};
+use crate::picker::{self, Choice};
+use crate::rack::Rack;
 use crate::view_state::{Notice, TempoField};
 
 const TEAL: Color32 = Color32::from_rgb(32, 160, 150);
@@ -44,6 +46,13 @@ struct App {
     tempo: TempoField,
     tempo_in_use: bool,
     notice: Notice,
+    /// Built-ins and scanned plugins, for every track's menu.
+    choices: Vec<Choice>,
+    /// What each track plays now, as its menu shows it.
+    selected: Vec<String>,
+    rack: Rack,
+    /// Plugins the scan could not load; shown until the window closes.
+    scan_message: Option<String>,
 }
 
 impl App {
@@ -58,12 +67,40 @@ impl App {
             status: None,
             tempo_in_use: false,
             notice: Notice::default(),
+            choices: Vec::new(),
+            selected: Vec::new(),
+            rack: Rack::default(),
+            scan_message: None,
         };
+        app.scan_plugins();
         app.start_audio();
         app
     }
 
+    /// Lists the CLAP instruments installed in the standard places.
+    fn scan_plugins(&mut self) {
+        let report = loomwave_clap_host::scan(&loomwave_clap_host::standard_search_paths());
+        self.choices = picker::choices(&report.plugins);
+        self.scan_message = report.errors.first().map(|first| {
+            let others = report.errors.len() - 1;
+            let more = if others > 0 {
+                format!(" (and {others} more)")
+            } else {
+                String::new()
+            };
+            format!("Plugin skipped: {first}{more}")
+        });
+    }
+
     fn start_audio(&mut self) {
+        // Any old engine is gone with its stream, so its plugins can go too.
+        self.rack.clear();
+        self.selected = self
+            .project
+            .tracks
+            .iter()
+            .map(|t| picker::builtin_label(t.instrument).to_owned())
+            .collect();
         match audio::start(&self.project) {
             Ok(pair) => {
                 self.audio = Some(pair);
@@ -91,6 +128,10 @@ impl App {
         if let Some(status) = handle.latest_status() {
             self.status = Some(status);
         }
+        for problem in self.rack.collect_retired(handle) {
+            self.notice.show(problem, Instant::now());
+        }
+        self.rack.poll();
         if let Some(reason) = output.health.last_error() {
             // Dropping the stream stops it; the user can restart from the top bar.
             self.audio = None;
@@ -170,6 +211,9 @@ impl App {
             if let Some(text) = self.notice.text(Instant::now()) {
                 ui.colored_label(ERROR_RED, text);
             }
+            if let Some(text) = &self.scan_message {
+                ui.label(RichText::new(text).weak());
+            }
         });
         if restart {
             self.start_audio();
@@ -181,9 +225,11 @@ impl App {
         let rows = self.project.slot_count();
         let pulse = pulse_amount(ui.input(|i| i.time));
         let mut commands = Vec::new();
+        let mut picks = Vec::new();
         ui.add_enabled_ui(enabled, |ui| {
             egui::Grid::new("clips").spacing([8.0, 8.0]).show(ui, |ui| {
                 self.header_row(ui);
+                self.instrument_row(ui, &mut picks);
                 for row in 0..rows {
                     self.clip_row(ui, row, pulse, &mut commands);
                 }
@@ -192,6 +238,43 @@ impl App {
         });
         for command in commands {
             self.send(command);
+        }
+        for (track, choice) in picks {
+            self.pick_instrument(track, &choice);
+        }
+    }
+
+    /// One menu per track to choose what it plays.
+    fn instrument_row(&self, ui: &mut egui::Ui, picks: &mut Vec<(usize, Choice)>) {
+        for (track, current) in self.selected.iter().enumerate() {
+            egui::ComboBox::from_id_salt(("instrument", track))
+                .selected_text(current)
+                .width(CELL_SIZE.x)
+                .show_ui(ui, |ui| {
+                    for choice in &self.choices {
+                        let label = choice.label();
+                        if ui.selectable_label(&label == current, label).clicked() {
+                            picks.push((track, choice.clone()));
+                        }
+                    }
+                });
+        }
+        ui.end_row();
+    }
+
+    fn pick_instrument(&mut self, track: usize, choice: &Choice) {
+        let Some((output, handle)) = self.audio.as_mut() else {
+            return;
+        };
+        let sample_rate = f64::from(output.sample_rate);
+        match self.rack.choose(handle, track, choice, sample_rate) {
+            Ok(()) => {
+                if let Some(slot) = self.selected.get_mut(track) {
+                    *slot = choice.label();
+                }
+                self.notice.clear();
+            }
+            Err(message) => self.notice.show(message, Instant::now()),
         }
     }
 
@@ -276,6 +359,7 @@ impl eframe::App for App {
         if let Some((output, mut handle)) = self.audio.take() {
             audio::shutdown(output, &mut handle);
         }
+        self.rack.clear();
     }
 }
 
