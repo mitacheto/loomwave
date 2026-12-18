@@ -1,0 +1,14 @@
+[package]
+name = "loomwave-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description.workspace = true
+publish = false
+
+[dependencies]
+cpal = "0.18.2"
+eframe = "0.38.1"
+loomwave-engine = { version = "0.1.0", path = "../engine" }
